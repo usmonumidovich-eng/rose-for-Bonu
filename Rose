@@ -1,0 +1,281 @@
+```html
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Growing ASCII rose</title>
+<meta name="claude:search" content="An animated ASCII art rose that grows from the ground, opens its leaves and blooms under twinkling stars. Touch once and a red rose grows among smaller white roses with a short message; touch a bloom to drop petals. Colored text characters on a night sky.">
+<link href="https://fonts.googleapis.com/css2?family=IM+Fell+English:ital@0;1&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Pinyon+Script&display=swap">
+<style>
+:root{--sky:#04040c;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:dark}
+html,body{height:100%;margin:0;overflow:hidden;background:var(--sky)}
+canvas{display:block;width:100%;height:100%;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;cursor:pointer}
+</style>
+</head>
+<body>
+<canvas id="c" tabindex="0" role="img" aria-label="An ASCII rose garden under twinkling stars. Touch anywhere to grow the roses."></canvas>
+<script>
+const cv=document.getElementById('c'),g=cv.getContext('2d');
+let W,H,cw,ox,oy,cells=[],stars=[],start=performance.now();
+const clamp=v=>Math.max(0,Math.min(1,v));
+const rnd=(a,b)=>{const n=Math.sin(a*127.1+b*311.7)*43758.5453;return n-Math.floor(n)};
+const pick=(s,n)=>s[Math.floor(n*s.length)%s.length];
+const stemX=y=>30+3*Math.sin((y-42)/13);
+function slash(a){a=((a%Math.PI)+Math.PI)%Math.PI;return a<.39||a>2.75?'-':a<1.18?'\\':a<1.96?'|':'/'}
+
+function leaf(x,y,bx,by,ang,len,wid,born){
+  const dx=x-bx,dy=y-by,c=Math.cos(ang),s=Math.sin(ang);
+  const u=(dx*c+dy*s)/len,v=-dx*s+dy*c;
+  if(u<0||u>1)return;
+  const w=wid*Math.sin(Math.PI*Math.pow(u,.8)),q=Math.abs(v)/(w||.01);
+  if(q>1)return;
+  let ch,l;
+  if(q>.7){ch=slash(ang+(v>0?-1:1)*(u-.5));l=55}
+  else if(Math.abs(v)<.6){ch='=';l=65}
+  else if(Math.abs((u*9-Math.abs(v)*.6)%2)<.5){ch=slash(ang+Math.sign(v)*.7);l=48}
+  else{ch=pick('%&8#o:',rnd(x,y));l=27+u*12}
+  return{ch,color:`hsl(${128+u*14} 70% ${l}%)`,order:born+u*.18};
+}
+
+function rose(x,y){
+  const dx=x-30,dy=(y-27)*1.1,a=Math.atan2(dy,dx);
+  const R=(dy<0?17:17-3*Math.sin(a))*(1+.06*Math.cos(5*a+1));
+  const r=Math.hypot(dx,dy)/R;
+  if(r>1)return;
+  const spiral=r*4.2+a/(2*Math.PI)+.12*Math.sin(3*a+r*7),f=spiral-Math.floor(spiral);
+  const edge=r>.9||f<.22;
+  const ch=edge?slash(a+Math.PI/2):pick(f<.55?'@&%8#$':f<.8?'*+=ox':':;.,~',rnd(x,y));
+  const light=edge?70-r*8:22+f*30+(dy<0?6:0);
+  return{ch,color:`hsl(${342+f*14} 82% ${light}%)`,order:.62+r*.38,head:1};
+}
+
+function cellAt(x,y){
+  let p=rose(x,y);
+  if(p)return p;
+  for(const k of[-1,0,1]){
+    p=leaf(x,y,30,41,Math.PI/2+k*1.05,k?12:9,2.6,.55);
+    if(p)return p;
+  }
+  p=leaf(x,y,stemX(72),72,Math.PI+.45,19,6,.22)||leaf(x,y,stemX(58),58,-.55,18,5.5,.36);
+  if(p)return p;
+  if(y>40&&y<96){
+    const d=x-stemX(y);
+    if(Math.abs(d)<1.5)return{ch:Math.abs(d)>.6?'|':pick('#%$&',rnd(x,y)),color:`hsl(125 60% ${Math.abs(d)>.6?46:30}%)`,order:(96-y)/56*.55};
+  }
+}
+
+function build(){
+  const d=Math.min(devicePixelRatio||1,2);
+  W=cv.clientWidth;H=cv.clientHeight;
+  cv.width=W*d;cv.height=H*d;g.setTransform(d,0,0,d,0,0);
+  const u=Math.min(W/60,H/106);
+  cw=u*1.05;ox=(W-60*u)/2;oy=(H-106*u)/2;
+  cells=[];
+  for(let y=6;y<99;y+=1.6)for(let x=.5;x<60;x+=1.05){
+    const p=cellAt(x,y);
+    if(p)cells.push({...p,x,y,px:ox+x*u,py:oy+(y+3)*u,n:rnd(y,x)});
+  }
+  stars=Array.from({length:Math.round(W*H/2600)},(_,i)=>({x:rnd(i,1)*W,y:rnd(i,2)*H,p:rnd(i,3)*6.3,s:.8+rnd(i,4)*2.4,big:rnd(i,5)>.93}));
+  sprite=document.createElement('canvas');sprite.width=cv.width;sprite.height=cv.height;
+  const sg=sprite.getContext('2d');sg.setTransform(d,0,0,d,0,0);
+  sg.textAlign='center';sg.textBaseline='middle';sg.font=`bold ${cw*1.55}px monospace`;
+  for(const c of cells){sg.fillStyle=c.color;sg.fillText(c.ch,c.px,c.py)}
+  for(const c of cells)c.white=c.head?`hsl(345 25% ${Math.min(97,parseFloat(c.color.split('%')[1])+34)}%)`:c.color;
+  pale=document.createElement('canvas');pale.width=cv.width;pale.height=cv.height;
+  const pg=pale.getContext('2d');pg.setTransform(d,0,0,d,0,0);
+  pg.textAlign='center';pg.textBaseline='middle';pg.font=`bold ${cw*1.55}px monospace`;
+  for(const c of cells){pg.fillStyle=c.white;pg.fillText(c.ch,c.px,c.py)}
+  g.textAlign='center';g.textBaseline='middle';
+}
+
+function sky(t){
+  g.fillStyle='#04040c';g.fillRect(0,0,W,H);
+  for(const s of stars){
+    const k=.5+.5*Math.sin(t*s.s+s.p);
+    g.globalAlpha=.2+.8*k*k;g.fillStyle=s.big?'#fff1c2':'#cfdcff';
+    g.font=`${s.big?14+6*k:10}px monospace`;
+    g.fillText(s.big?(k>.75?'✦':'+'):k>.8?'*':'.',s.x,s.y);
+    if(s.big&&k>.85){g.font='10px monospace';g.fillText('-- --',s.x,s.y);g.fillText('|',s.x,s.y-11);g.fillText('|',s.x,s.y+11)}
+  }
+  const q=(t%5)/.9;
+  if(q<1){
+    const n=Math.floor(t/5),x=rnd(n,7)*W*.6+q*W*.4,y=rnd(n,8)*H*.3+q*H*.14;
+    g.font='bold 13px monospace';g.fillStyle='#fff';
+    for(let i=0;i<9;i++){g.globalAlpha=(1-i/9)*(1-q*.6);g.fillText(i?'\\':'*',x-i*7,y-i*5)}
+  }
+  g.globalAlpha=1;
+}
+
+let sprite,pale,plants=[],bits=[],shots=[];
+const unit=()=>cw/1.05,groundY=()=>oy+100*unit();
+// [x, ground, size]: white roses planted in the soil, the red one drawn last, in front
+const GARDEN=[[30,97,.74],[6,97,.37],[54,97,.37],[17,97,.29],[43,97,.29],[24,97,.2],[36,97,.2]];
+function place(p){
+  const u=unit(),[sx,sy,k]=GARDEN[p.i];
+  return{x:ox+sx*u,gy:groundY()-(97-sy)*u,k,red:p.i===0};
+}
+
+// each stem is a damped spring: it has weight, overshoots and settles; the bloom lags behind the stem
+function physics(p,now,t,x){
+  const dt=Math.min(.033,(now-(p.last||now))/1000);p.last=now;
+  const gust=Math.max(0,Math.sin(t*.8-x*.008));
+  const wind=.06*Math.sin(t*1.4+p.i*.9)+.12*gust*gust+.02*Math.sin(t*3.3+p.i*2);
+  const held=p.drag!==undefined;
+  p.b=p.b||0;p.v=p.v||0;p.b2=p.b2||0;p.v2=p.v2||0;p.gust=gust;
+  p.v+=((held?170:38)*((held?p.drag:wind)-p.b)-(held?17:2.6)*p.v)*dt;p.b+=p.v*dt;
+  p.v2+=(130*(p.b-p.b2)-6*p.v2)*dt;p.b2+=p.v2*dt;
+}
+// h is the height above the soil: the foot stays put and the bend grows toward the tip
+function offset(p,t,h){
+  const top=87*unit(),r=Math.max(0,h/top);
+  const dx=top*(.75*p.b*r*r+.5*(p.b2-p.b)*r*r*r*r)+Math.sin(t*7+h*.09+p.i)*(.4+2.2*p.gust+Math.min(3,Math.abs(p.v)*3))*r;
+  return[dx,dx*dx/(2.4*top)*r];
+}
+
+// each letter: advance width, joined stroke, then an optional dot or cross added after the word
+const GLYPHS={
+ t:[8,'0,-3 3,-9 5,-19 4,-11 3,-3 5,0 8,-3','1,-12 8,-13'],
+ h:[11,'0,-3 3,-10 6,-20 4,-22 3,-16 3,-8 2,0 3,-5 6,-10 8,-9 8,-4 8,-1 9,0 11,-3'],
+ a:[12,'0,-3 4,-8 8,-10 5,-10 2,-6 2,-1 5,0 8,-4 9,-10 8,-4 8,-1 10,0 12,-3'],
+ "'":[4,'2,-19 2,-17 0,-14'],
+ s:[9,'0,-3 3,-7 5,-10 5.5,-7 7,-4 6,-1 3,0 1,-2 5,-1 9,-3'],
+ o:[10,'0,-3 3,-8 6,-10 3,-9 2,-5 2,-1 5,0 8,-3 8,-8 6,-10 5,-8 7,-6 10,-7'],
+ w:[14,'0,-3 2,-8 3,-10 2,-4 3,0 5,-1 7,-6 7,-9 7,-3 8,0 10,-1 12,-5 11,-10 11,-7 14,-7'],
+ i:[7,'0,-3 2,-7 4,-10 3,-4 3,-1 5,0 7,-3','5,-15 5.5,-14'],
+ e:[8,'0,-3 3,-5 6,-8 5,-10 3,-9 2,-5 2,-1 4,0 8,-3'],
+ y:[12,'0,-3 2,-8 3,-10 2,-4 3,0 6,-1 8,-6 9,-10 8,-2 6,7 3,12 1,10 3,6 8,1 12,-3'],
+ u:[12,'0,-3 2,-8 3,-10 2,-4 3,0 6,-1 8,-6 9,-10 8,-4 8,-1 10,0 12,-3']};
+const INK=(()=>{
+  const segs=[];let x=0;
+  const add=(str,x0)=>{
+    const p=str.split(' ').map(v=>v.split(',').map(Number)),out=[];
+    for(let i=0;i<p.length-1;i++){
+      const a=p[i-1]||p[i],b=p[i],c=p[i+1],d=p[i+2]||c;
+      for(let j=0;j<=6;j++){
+        const q=j/6,pt=[0,1].map(n=>.5*(2*b[n]+(c[n]-a[n])*q+(2*a[n]-5*b[n]+4*c[n]-d[n])*q*q+(3*b[n]-a[n]-3*c[n]+d[n])*q*q*q));
+        out.push([x0+pt[0]-pt[1]*.22,pt[1]]);
+      }
+    }
+    for(let i=1;i<out.length;i++)segs.push([...out[i-1],...out[i]]);
+  };
+  for(const word of["that's",'how','i','see','you']){
+    const later=[];
+    for(const ch of word){const[w,path,mark]=GLYPHS[ch];add(path,x);if(mark)later.push([mark,x]);x+=w}
+    for(const[m,x0]of later)add(m,x0);
+    x+=8;
+  }
+  let total=0;for(const q of segs){total+=Math.hypot(q[2]-q[0],q[3]-q[1]);q.push(total)}
+  return{segs,width:x-8,total};
+})();
+function write(q,cx,cy){
+  const k=Math.min(2.6,W*.9/(INK.width+5)),x0=cx-(INK.width+3)*k/2,upto=q*INK.total;
+  g.save();g.strokeStyle='#f6e7c8';g.lineCap='round';g.shadowColor='#ff4d8d';g.shadowBlur=6;
+  for(const[ax,ay,bx,by,end]of INK.segs){
+    const len=Math.hypot(bx-ax,by-ay),from=end-len;
+    if(from>=upto)break;
+    const part=Math.min(1,(upto-from)/(len||1));
+    g.lineWidth=k*(by>ay?1.35:.75); // heavier going down, like old ink
+    g.beginPath();g.moveTo(x0+ax*k,cy+ay*k);g.lineTo(x0+(ax+(bx-ax)*part)*k,cy+(ay+(by-ay)*part)*k);g.stroke();
+  }
+  g.restore();
+}
+
+function draw(p,now,t){
+  const grow=(now-p.born)/8000,{x,gy,k,red}=place(p),u=unit(),base=groundY();
+  const hy=gy-70*u*k,open=clamp((grow-.65)*2.5);
+  const glow=g.createRadialGradient(x,hy,0,x,hy,30*u*k);
+  const tint=red?'255,40,100':'220,225,255';
+  glow.addColorStop(0,`rgba(${tint},${(red?.28:.1)*open})`);glow.addColorStop(1,`rgba(${tint},0)`);
+  g.fillStyle=glow;g.fillRect(0,0,W,H);
+  const mx=ox+30*u;
+  physics(p,now,t,x);
+  g.save();g.translate(x,gy);g.scale(k,k);
+  if(grow>1.1){
+    const d=sprite.width/W,left=Math.max(0,mx-23*u),wide=Math.min(W-left,46*u);
+    for(let y=Math.max(0,base-91*u);y<Math.min(H,base+3*u);y+=3){
+      const[dx,dy]=offset(p,t,base-y);
+      g.drawImage(red?sprite:pale,left*d,y*d,wide*d,3*d,left-mx+dx,y-base+dy,wide,3.5);
+    }
+  }else{
+    g.font=`bold ${cw*1.55}px monospace`;
+    for(const c of cells){
+      const age=grow-c.order;
+      if(age<0)continue;
+      const[dx,dy]=offset(p,t,base-c.py);
+      g.globalAlpha=clamp(.3+age*25);
+      g.fillStyle=age<.025?'#fff':red?c.color:c.white;
+      g.fillText(c.ch,c.px-mx+dx,c.py-base+dy);
+    }
+  }
+  g.restore();
+}
+
+function frame(now){
+  const t=(now-start)/1000;
+  sky(t);
+  g.font=`bold ${cw*1.55}px monospace`;g.fillStyle='#806247';
+  for(let x=4,i=0;x<W;x+=cw,i++)g.fillText(pick('~^"_,',rnd(i,9)),x,groundY());
+  for(const p of plants)draw(p,now,t);
+  g.font='bold 14px monospace';
+  bits=bits.filter(b=>b.y<groundY()&&now-b.born<5000);
+  for(const b of bits){
+    b.vy=Math.min(b.vy+.04,1.4);b.x+=b.vx+Math.sin(now/300+b.p)*.6;b.y+=b.vy;b.vx*=.97;
+    g.fillStyle=b.c;g.fillText(b.ch,b.x,b.y);
+  }
+  shots=shots.filter(s=>now-s.born<900);
+  for(const s of shots){
+    const q=(now-s.born)/900;g.fillStyle='#fff';
+    for(let i=0;i<9;i++){g.globalAlpha=(1-i/9)*(1-q);g.fillText(i?'\\':'✦',s.x+q*150-i*8,s.y+q*70-i*4)}
+    g.globalAlpha=1;
+  }
+  g.font='13px monospace';g.fillStyle='#8e9ac4';
+  for(let i=0;i<7;i++){
+    const wx=(t*(60+i*13)+rnd(i,21)*W*3)%(W*1.6)-W*.3,wy=rnd(i,22)*groundY();
+    g.globalAlpha=.35;g.fillText('~ ~ -',wx,wy+Math.sin(t*3+i)*6);
+  }
+  g.globalAlpha=1;
+  if(!plants.length){
+    g.fillStyle='#aab4d8';g.font='italic 22px "IM Fell English",Georgia,serif';g.fillText('Touch anywhere',W/2,H/2);
+  }else{
+    // the words are handwritten slowly, stroke by stroke
+    const q=clamp((now-plants[0].born-9000)/9000);
+    if(q>0)write(q,W/2,oy+23*unit());
+  }
+  requestAnimationFrame(frame);
+}
+let held=null;
+const at=e=>{const r=cv.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]};
+cv.addEventListener('pointerdown',e=>{
+  const[x,y]=at(e),now=performance.now(),u=unit();
+  if(!plants.length){plants=GARDEN.map((_,i)=>({i,born:now}));return}
+  const p=[...plants].reverse().find(p=>{const q=place(p);return Math.abs(x-q.x)<19*u*q.k&&y<q.gy&&y>q.gy-92*u*q.k});
+  if(!p){shots.push({x,y,born:now});return}
+  const q=place(p),r=Math.max(.12,Math.min(1,(q.gy-y)/(87*u*q.k))),h=87*u*q.k*.75;
+  held={p,x,y,b:p.b||0,h,r,moved:false};p.drag=held.b;
+  cv.setPointerCapture?.(e.pointerId);
+});
+cv.addEventListener('pointermove',e=>{
+  if(!held)return;
+  const[x]=at(e),max=.65*held.r*held.r;
+  if(Math.abs(x-held.x)>8)held.moved=true;
+  held.p.drag=held.b+Math.max(-max,Math.min(max,(x-held.x)/held.h*held.r));
+});
+function release(){
+  if(!held)return;
+  const{p,x,y,r,moved}=held,now=performance.now();
+  delete p.drag;held=null;
+  if(!moved)p.v=(p.v||0)+(x<place(p).x?1.5:-1.5)*r*r;
+  if(!moved&&r>.6&&now-p.born>6500)for(let i=0;i<28;i++)bits.push({x,y,born:now,p:i,vx:(Math.random()-.5)*7,vy:-Math.random()*2.5,ch:pick('@&%*o,',Math.random()),c:place(p).red?`hsl(${338+Math.random()*24} 85% 65%)`:'#f4eef2'});
+}
+cv.addEventListener('pointerup',release);
+cv.addEventListener('pointercancel',release);
+cv.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){plants=GARDEN.map((_,i)=>({i,born:performance.now()}))}});
+addEventListener('resize',build);
+document.fonts?.load("40px 'Pinyon Script'").catch(()=>{});
+build();requestAnimationFrame(frame);
+</script>
+</body>
+</html>
+```
